@@ -345,7 +345,10 @@
 
     <h3 class="sub">Avatar video</h3>
     <label class="switch"><input type="checkbox" id="avatarToggle"> Show avatar on the anchor desk</label>
-    <button type="button" class="btn small renderbtn" id="renderFromSettings">Render avatar now</button>
+    <div class="row">
+      <button type="button" class="btn small renderbtn" id="renderFromSettings">Render avatar now</button>
+      <button type="button" class="btn small renderbtn" id="renderPresenter">Render presenter clip</button>
+    </div>
     <p class="dim" id="renderState"></p>
 
     <h3 class="sub">Connections</h3>
@@ -593,23 +596,29 @@ function showVideo() {
 
 // Starts the paid VEED render. Always the user's click (with a confirm), never automatic.
 // Inline confirm (no browser dialog): shown next to whichever button was clicked.
-function confirmRender(button, holder) {
+async function confirmRender(button, holder, kind = "avatar") {
   document.querySelectorAll(".confirmbox").forEach(b => b.remove());
   const box = document.createElement("div");
   box.className = "confirmbox"; box.setAttribute("role", "alertdialog");
-  box.innerHTML = `<p>This uses about $3 of VEED credit and uploads your photo + voice to tmpfiles.org for about 1 hour.</p>
-    <div class="row"><button type="button" class="btn primary yes">Yes, render my avatar</button><button type="button" class="btn no">Cancel</button></div>`;
+  let cost = "about $3";
+  try {
+    const c = (await fetch("/api/video/cost").then(r => r.json()))[kind];
+    if (c && c.dollars) cost = `about $${c.dollars.toFixed(2)} (${Math.round(c.seconds)} seconds at $0.08 a second)`;
+  } catch (e) {}
+  const what = kind === "presenter" ? "the presenter clip (your photo reading the demo narration)" : "the avatar video (your photo reading tonight's brief)";
+  box.innerHTML = `<p>This renders ${what}. It uses ${cost} of VEED credit and uploads your photo + voice to tmpfiles.org for about 1 hour.</p>
+    <div class="row"><button type="button" class="btn primary yes">Yes, render it</button><button type="button" class="btn no">Cancel</button></div>`;
   (holder || button.parentElement).insertBefore(box, holder ? null : button.nextSibling);
   box.querySelector(".no").onclick = () => box.remove();
-  box.querySelector(".yes").onclick = () => { box.remove(); startRender(button); };
+  box.querySelector(".yes").onclick = () => { box.remove(); startRender(button, kind); };
   box.querySelector(".no").focus();
 }
 
-async function startRender(button) {
+async function startRender(button, kind = "avatar") {
   button.disabled = true;
   const say = (t) => { $("renderState").textContent = t; };
   try {
-    const r = await fetch("/api/video", { method: "POST" });
+    const r = await fetch("/api/video", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind }) });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || r.statusText);
     say("Rendering future you…");
@@ -618,12 +627,14 @@ async function startRender(button) {
       if (s.state === "rendering") { say(`Rendering future you… ${s.elapsed}s`); return; }
       clearInterval(poll);
       button.disabled = false;
-      if (s.state === "done") { say("Future you is on air."); lastBrief = { ...(lastBrief || {}), has_video: true }; saveMode("avatar"); applyMode("avatar"); }
+      if (s.state === "done" && kind === "presenter") { say("Presenter clip ready: out/presenter.mp4."); }
+      else if (s.state === "done") { say("Future you is on air."); lastBrief = { ...(lastBrief || {}), has_video: true }; saveMode("avatar"); applyMode("avatar"); }
       else say("Video failed: " + (s.error || "unknown error"));
     }, 3000);
   } catch (e) { say(e.message.slice(0, 200)); button.disabled = false; }
 }
-$("renderFromSettings").onclick = () => confirmRender($("renderFromSettings"));
+$("renderFromSettings").onclick = () => confirmRender($("renderFromSettings"), null, "avatar");
+$("renderPresenter").onclick = () => confirmRender($("renderPresenter"), null, "presenter");
 $("avatarToggle").onchange = () => { const m = $("avatarToggle").checked ? "avatar" : "photo"; saveMode(m); applyMode(m); };
 
 function render(d, fresh) {

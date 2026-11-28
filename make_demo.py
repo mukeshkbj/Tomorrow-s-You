@@ -2,6 +2,7 @@
 
     python tools/capture_demo.py      # stills from the running app -> out/demo_assets/ (once)
     python make_demo.py               # about a minute
+    python make_demo.py --presenter   # same, with the lip-synced presenter clip in the bubble
 
 The narration (out/narration.mp3) drives the timeline. Each section shows the part of the app the narration is
 talking about. After "future me reads the news like an anchor" the narration pauses and the REAL VEED avatar
@@ -127,8 +128,9 @@ def loudness(audio, seconds):
     return smooth
 
 
-def bubble_frames(levels, hidden, folder):
-    """PNG sequence: the round presenter still with a pulsing red ring (transparent while hidden)."""
+def bubble_frames(levels, hidden, folder, ring_only=False):
+    """PNG sequence: the round presenter still with a pulsing red ring (transparent while hidden).
+    With ring_only, just the ring and glow, for drawing over the lip-synced presenter clip."""
     face = Image.open(OUT / "face_anchor.jpg").convert("RGB")
     side = min(face.size)
     face = face.crop(((face.width - side) // 2, 0, (face.width + side) // 2, side))
@@ -152,7 +154,10 @@ def bubble_frames(levels, hidden, folder):
         reach = 3 + level * 12
         g.ellipse((pad - reach, pad - reach, pad + size + reach, pad + size + reach), fill=(229, 37, 42, int(70 + 150 * level)))
         frame.alpha_composite(glow.filter(ImageFilter.GaussianBlur(6)))
-        frame.paste(portrait, (pad, pad), mask)
+        if ring_only:
+            ImageDraw.Draw(frame).ellipse((pad, pad, pad + size - 1, pad + size - 1), fill=(0, 0, 0, 0))
+        else:
+            frame.paste(portrait, (pad, pad), mask)
         ring = 3 + round(level * 4)
         ImageDraw.Draw(frame).ellipse((pad - ring // 2, pad - ring // 2, pad + size + ring // 2, pad + size + ring // 2),
                                       outline=(229, 37, 42, 255), width=ring)
@@ -160,7 +165,12 @@ def bubble_frames(levels, hidden, folder):
     return canvas_size
 
 
-def main():
+def main(presenter=False):
+    """presenter=True: the bubble plays out/presenter.mp4 (VEED, lip-synced to the narration), muted,
+    and the result is written to out/submission_demo_presenter.mp4 instead."""
+    target = OUT / ("submission_demo_presenter.mp4" if presenter else "submission_demo.mp4")
+    if presenter and not (OUT / "presenter.mp4").exists():
+        raise SystemExit("out/presenter.mp4 is missing: render the presenter clip in Settings first.")
     narration = OUT / "narration.mp3"
     total_narration = duration(narration)
     starts, clip_at = timeline()
@@ -198,18 +208,39 @@ def main():
         hide_from, hide_to = clip_at, clip_at + clip_len
         end_card = starts[-1] + clip_len
         (tmp / "b").mkdir()
-        size = bubble_frames(levels, lambda t: hide_from <= t < hide_to or t >= end_card, tmp / "b")
+        size = bubble_frames(levels, lambda t: hide_from <= t < hide_to or t >= end_card, tmp / "b", ring_only=presenter)
 
         # 4. Put it together.
         margin = 22
-        run("-i", tmp / "picture.mp4", "-framerate", FPS, "-i", tmp / "b" / "b%05d.png", "-i", tmp / "sound.wav",
-            "-filter_complex", f"[0:v][1:v]overlay={W - size - margin + 18}:{H - size - margin - 40 + 18}:shortest=1,format=yuv420p[v]",
-            "-map", "[v]", "-map", "2:a", "-c:v", "libx264", "-preset", "medium", "-crf", "21", "-r", FPS,
-            "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", OUT / "submission_demo.mp4")
+        bx, by = W - size - margin + 18, H - size - margin - 40 + 18
+        if not presenter:
+            run("-i", tmp / "picture.mp4", "-framerate", FPS, "-i", tmp / "b" / "b%05d.png", "-i", tmp / "sound.wav",
+                "-filter_complex", f"[0:v][1:v]overlay={bx}:{by}:shortest=1,format=yuv420p[v]",
+                "-map", "[v]", "-map", "2:a", "-c:v", "libx264", "-preset", "medium", "-crf", "21", "-r", FPS,
+                "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", target)
+        else:
+            # The clip follows the narration: part 1 before the real VEED clip, part 2 shifted after it. Muted.
+            pad = 18
+            shift = clip_at + clip_len
+            circle = (f"color=black:s={BUBBLE}x{BUBBLE},format=gray,"
+                      f"geq=lum='255*lte(hypot(X-{BUBBLE / 2},Y-{BUBBLE / 2}),{BUBBLE / 2 - 1})'")
+            face = f"crop=iw:iw:0:ih*0.04,scale={BUBBLE}:{BUBBLE},setsar=1,format=yuva420p"
+            run("-i", tmp / "picture.mp4", "-i", OUT / "presenter.mp4", "-framerate", FPS, "-i", tmp / "b" / "b%05d.png",
+                "-i", tmp / "sound.wav", "-filter_complex",
+                f"[1:v]split=2[pa][pb];"
+                f"{circle},split=2[m1][m2];"
+                f"[pa]trim=0:{clip_at},setpts=PTS-STARTPTS,fps={FPS},{face}[a0];[a0][m1]alphamerge[p1];"
+                f"[pb]trim={clip_at}:{end_card - clip_len},setpts=PTS-STARTPTS+{shift}/TB,fps={FPS},{face}[b0];[b0][m2]alphamerge[p2];"
+                f"[0:v][p1]overlay={bx + pad}:{by + pad}:eof_action=pass:enable='lt(t,{clip_at})'[v1];"
+                f"[v1][p2]overlay={bx + pad}:{by + pad}:eof_action=pass:enable='between(t,{shift},{end_card})'[v2];"
+                f"[v2][2:v]overlay={bx}:{by}:shortest=1,format=yuv420p[v]",
+                "-map", "[v]", "-map", "3:a", "-c:v", "libx264", "-preset", "medium", "-crf", "21", "-r", FPS,
+                "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", target)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    print(f"out/submission_demo.mp4: {duration(OUT / 'submission_demo.mp4'):.1f} s")
+    print(f"out/{target.name}: {duration(target):.1f} s")
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    main(presenter="--presenter" in sys.argv)

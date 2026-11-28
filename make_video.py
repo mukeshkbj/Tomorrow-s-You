@@ -46,7 +46,7 @@ def public_url(path_or_url):
     return url
 
 
-def make_video(image_path, audio_path=HERE / "out" / "brief.mp3", log=print):
+def make_video(image_path, audio_path=HERE / "out" / "brief.mp3", log=print, out=OUT):
     """Render image + audio with VEED Fabric (480p) into out/brief.mp4. Raises RuntimeError with a clear message."""
     import veed
 
@@ -68,9 +68,9 @@ def make_video(image_path, audio_path=HERE / "out" / "brief.mp3", log=print):
         raise RuntimeError(f"VEED render failed or took longer than {RENDER_SECONDS // 60} minutes: {e}") from e
     video = requests.get(video_url, timeout=300)
     video.raise_for_status()
-    OUT.write_bytes(video.content)
-    log(f"Saved {OUT} (the web page will now show it)")
-    return OUT
+    out.write_bytes(video.content)
+    log(f"Saved {out}")
+    return out
 
 
 if __name__ == "__main__":

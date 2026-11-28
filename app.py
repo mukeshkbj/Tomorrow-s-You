@@ -86,10 +86,25 @@ def _face_photo():
     return next((p for p in (OUT / "face_anchor.jpg", OUT / "face_news.jpg", OUT / "face_new.jpg") if p.exists()), None)
 
 
-def _render_video():
+RENDERS = {  # what each render uses and makes; both cost VEED credit, so only a click starts one
+    "avatar": {"audio": OUT / "brief.mp3", "out": OUT / "brief.mp4", "missing": "Make a brief first: out/brief.mp3 is missing."},
+    "presenter": {"audio": OUT / "narration.mp3", "out": OUT / "presenter.mp4", "missing": "out/narration.mp3 is missing."},
+}
+
+
+def _seconds(path):
+    import subprocess
+    try:
+        return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
+                                    capture_output=True, text=True, timeout=10).stdout)
+    except Exception:
+        return None
+
+
+def _render_video(kind):
     import make_video
     try:
-        make_video.make_video(_face_photo(), OUT / "brief.mp3", log=app.logger.info)
+        make_video.make_video(_face_photo(), RENDERS[kind]["audio"], log=app.logger.info, out=RENDERS[kind]["out"])
         VIDEO.update(state="done")
     except Exception as e:
         VIDEO.update(state="error", error=str(e)[:300])
@@ -97,22 +112,36 @@ def _render_video():
 
 @app.post("/api/video")
 def start_video():
-    """Renders the face video with VEED (costs money). Only ever started by this request, never automatically."""
+    """Renders with VEED (costs money). Only ever started by this request, never automatically."""
+    kind = (request.get_json(silent=True) or {}).get("kind", "avatar")
+    if kind not in RENDERS:
+        return jsonify({"error": "Unknown render."}), 400
     if VIDEO["state"] == "rendering":
         return jsonify({"error": "Already rendering."}), 409
     if not _face_photo():
-        return jsonify({"error": "Missing photo: add out/face_news.jpg or out/face_new.jpg first."}), 400
-    if not (OUT / "brief.mp3").exists():
-        return jsonify({"error": "Make a brief first: out/brief.mp3 is missing."}), 400
-    VIDEO.update(state="rendering", started=time.time(), error=None)
-    threading.Thread(target=_render_video, daemon=True).start()
+        return jsonify({"error": "Missing photo: add out/face_anchor.jpg first."}), 400
+    if not RENDERS[kind]["audio"].exists():
+        return jsonify({"error": RENDERS[kind]["missing"]}), 400
+    VIDEO.update(state="rendering", started=time.time(), error=None, kind=kind)
+    threading.Thread(target=_render_video, args=(kind,), daemon=True).start()
     return jsonify(video_status().get_json()), 202
+
+
+@app.get("/api/video/cost")
+def video_cost():
+    """Seconds and estimated VEED cost (about $0.08 a second at 480p) for each render."""
+    out = {}
+    for kind, r in RENDERS.items():
+        seconds = _seconds(r["audio"]) if r["audio"].exists() else None
+        out[kind] = {"seconds": round(seconds, 1) if seconds else None,
+                     "dollars": round(seconds * 0.08, 2) if seconds else None, "exists": r["out"].exists()}
+    return jsonify(out)
 
 
 @app.get("/api/video/status")
 def video_status():
     elapsed = round(time.time() - VIDEO["started"]) if VIDEO["started"] else 0
-    return jsonify({"state": VIDEO["state"], "elapsed": elapsed, "error": VIDEO["error"],
+    return jsonify({"state": VIDEO["state"], "kind": VIDEO.get("kind"), "elapsed": elapsed, "error": VIDEO["error"],
                     "has_video": (OUT / "brief.mp4").exists()})
 
 
