@@ -47,6 +47,8 @@ SECTIONS = [
     ("Prepare yourself",   "card_end.png",     1.00, 1.04, None),
 ]
 CLIP_AFTER = "anchor."  # the real clip goes in right after this word
+PHONE_AT = "and pick the"  # the phone screenshot (demo_assets/phone_push.jpg) shows from here
+PHONE_SECONDS = 3.0
 
 
 def run(*args):
@@ -108,6 +110,28 @@ def real_clip_segment(dest):
         f"[fs][mask]alphamerge[fg];"
         f"[0:v][bg]overlay={sx}:{sy}:shortest=1[t1];[t1][fg]overlay={fx}:{fy}[t2];[t2][2:v]overlay={sx}:{sy},fps={FPS},format=yuv420p[v]",
         "-map", "[v]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-t", end - start, dest)
+
+
+def phone_frame(dest, height=460):
+    """The phone screenshot in a simple rounded phone body with a shadow, as a transparent PNG."""
+    shot = Image.open(A / "phone_push.jpg").convert("RGB")
+    bezel, radius = 12, 38
+    screen_h = height - bezel * 2
+    screen = shot.resize((round(shot.width * screen_h / shot.height), screen_h), Image.LANCZOS)
+    w, h = screen.width + bezel * 2, height
+    pad = 24
+    out = Image.new("RGBA", (w + pad * 2, h + pad * 2), (0, 0, 0, 0))
+    shadow = Image.new("RGBA", out.size, (0, 0, 0, 0))
+    ImageDraw.Draw(shadow).rounded_rectangle((pad, pad + 8, pad + w, pad + h + 8), radius, fill=(0, 0, 0, 160))
+    out.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(12)))
+    body = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    ImageDraw.Draw(body).rounded_rectangle((0, 0, w - 1, h - 1), radius, fill=(18, 18, 24, 255), outline=(229, 37, 42, 255), width=3)
+    mask = Image.new("L", screen.size, 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, screen.width - 1, screen.height - 1), radius - bezel, fill=255)
+    body.paste(screen, (bezel, bezel), mask)
+    out.alpha_composite(body, (pad, pad))
+    out.save(dest)
+    return out.size
 
 
 def loudness(audio, seconds):
@@ -191,7 +215,19 @@ def main(presenter=False):
                 still_segment(src, end - start, z0, z1, focus, dest)
             parts.append(dest)
         (tmp / "list.txt").write_text("".join(f"file '{p}'\n" for p in parts))
-        run("-f", "concat", "-safe", "0", "-i", tmp / "list.txt", "-c", "copy", tmp / "picture.mp4")
+        run("-f", "concat", "-safe", "0", "-i", tmp / "list.txt", "-c", "copy", tmp / "picture_raw.mp4")
+        phone_start = next((st for (phrase, *_), st in zip(SECTIONS, starts) if phrase == PHONE_AT), None)
+        if phone_start is not None and (A / "phone_push.jpg").exists():
+            pw, ph = phone_frame(tmp / "phone.png")
+            # Picture time: section lengths up to the phone section (the real clip segment lasts clip_len).
+            t0 = sum(clip_len if src is None else end - start
+                     for (_, src, *_), start, end in zip(SECTIONS, starts, ends) if start < phone_start)
+            # Right side, above the presenter bubble (which keeps its place in the bottom-right corner).
+            run("-i", tmp / "picture_raw.mp4", "-i", tmp / "phone.png", "-filter_complex",
+                f"[0:v][1:v]overlay={W - pw - 150}:{max(0, (H - ph) // 2 - 70)}:enable='between(t,{t0},{t0 + PHONE_SECONDS})',format=yuv420p[v]",
+                "-map", "[v]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", tmp / "picture.mp4")
+        else:
+            shutil.copy(tmp / "picture_raw.mp4", tmp / "picture.mp4")
 
         # 2. Sound: narration up to the anchor line, the real clip's own audio, the rest of the narration, a short tail.
         run("-i", narration, "-ss", REAL_CLIP[0], "-t", clip_len, "-i", OUT / "brief.mp4", "-filter_complex",

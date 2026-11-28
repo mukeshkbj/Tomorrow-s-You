@@ -22,7 +22,7 @@ Every night I get a voice note from my future self, who has already lived tomorr
 | | |
 |---|---|
 | ![Breaking and odds](docs/2_breaking_odds.png) | ![Rundown and newsroom](docs/3_rundown_newsroom.png) |
-| ![Settings](docs/4_settings.png) | |
+| ![Settings](docs/4_settings.png) | ![The nightly voice note on my phone](docs/5_phone_push.jpg)<br>The nightly voice note on my phone |
 
 ## Stack
 | Piece | What I use it for |
