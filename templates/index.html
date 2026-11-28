@@ -437,7 +437,7 @@ function rundownItems(f) {
 
 function renderRundown() {
   const items = rundownItems(lastFacts);
-  $("rundown").innerHTML = items.length ? items.map(i => `<li><time>${esc(i.time || "—")}</time><span>${esc(i.title)}</span>
+  $("rundown").innerHTML = items.length ? items.map(i => `<li><time>${esc(i.time || "Any time")}</time><span>${esc(i.title)}</span>
     <em><b class="badge ${i.source === "You added" ? "added" : esc(i.source)}">${esc(i.source)}</b>${esc(i.detail || "")}</em>
     ${i.id ? `<button class="x" data-id="${esc(i.id)}" aria-label="Remove ${esc(i.title)}">×</button>` : ""}</li>`).join("")
     : `<li class="empty">Nothing booked for tomorrow yet. Add a plan below, or connect your calendar.</li>`;

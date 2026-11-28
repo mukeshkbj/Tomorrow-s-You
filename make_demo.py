@@ -24,23 +24,25 @@ A = OUT / "demo_assets"
 FPS = 30
 W, H = 1280, 720
 BUBBLE = 220
-REAL_CLIP = (0.0, 8.0)  # seconds of brief.mp4 to show with its own audio
+REAL_CLIP = (0.0, 5.5)  # the avatar's own audio: its greeting only (the rest is an older brief)
 TAIL = 2.0              # end card holds after the narration ends
 
 # (narration phrase that starts the section, asset, zoom from, zoom to, focus point or None for centre)
 SECTIONS = [
     ("Hi, I'm",            "card_problem.png", 1.00, 1.04, None),
     ("So I built",         "card_title.png",   1.00, 1.04, None),
-    ("It reads my",        "rundown.png",      1.00, 1.08, (1022, 320)),
-    ("Then parallel",      "loading.webm",     None, None, None),
-    ("train disruption",   "newsroom.png",     1.00, 1.08, (1022, 400)),
-    ("Parallel decisions", "odds.png",         1.00, 1.10, (1022, 330)),
-    ("Here it spotted",    "breaking.png",     1.05, 1.18, (1022, 300)),
-    ("Add a plan",         "rundown.png",      1.10, 1.30, (1022, 500)),
+    ("Tonight I told",     "rundown.png",      1.00, 1.10, (1022, 300)),
+    ("I typed it",         "plan_typed.png",   1.20, 1.45, "plan"),
+    ("It also reads",      "links.png",        1.05, 1.20, "links"),
+    ("Then Parallel researches", "loading.webm", None, None, None),
+    ("my trains from",     "breaking.png",     1.05, 1.15, (1022, 330)),
+    ("and Parallel Decisions", "odds.png",     1.00, 1.10, (1022, 330)),
     ("Then it speaks",     "channel.png",      1.00, 1.12, (417, 330)),
     ("REAL_CLIP",          None,               None, None, None),
-    ("I can even",         "channel.png",      1.25, 1.6,  "call"),
-    ("Every night at",     "settings_delivery.png", 1.0, 1.25, "delivery"),
+    ("I can call",         "channel.png",      1.25, 1.6,  "call"),
+    ("In Settings",        "settings_connections.png", 1.00, 1.10, None),
+    ("switch between",     "channel.png",      1.6, 2.0,  "modes"),
+    ("and pick the",       "settings_delivery.png", 1.0, 1.25, "delivery"),
     ("Prepare yourself",   "card_end.png",     1.00, 1.04, None),
 ]
 CLIP_AFTER = "anchor."  # the real clip goes in right after this word

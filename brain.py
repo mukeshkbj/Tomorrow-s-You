@@ -90,12 +90,16 @@ def gather(profile):
                                              [f"{query} opening hours"], 3)
 
     import plans as added_plans  # local file, instant: start their place checks now, before the calendar answers
+    away = False  # a plan somewhere other than home means the journey matters, even on a day off
     for p in added_plans.for_tomorrow():
-        check_place(_place_for({"title": p["title"], "location": p["location"]}, favourites))
+        place = _place_for({"title": p["title"], "location": p["location"]}, favourites)
+        check_place(place)
+        away = away or bool(place and area.lower() not in place.lower())
+    travel = workday or away
     jobs["weather"] = pool.submit(_safe, P.search,
         f"Weather forecast for {city} on {date_str}: rain, temperature, wind",
         [f"{city} weather forecast {day.isoformat()}", f"{city} weather tomorrow"], 4)
-    if workday:
+    if travel:
         jobs["commute"] = pool.submit(_safe, P.search,
             f"{route}: planned closures, strikes or delays on {' or '.join(lines)} on {date_str}",
             [f"{l} disruption {day.strftime('%d %B')}" for l in lines] + [f"{' '.join(lines)} planned engineering works"], 5)
@@ -117,7 +121,7 @@ def gather(profile):
 
     # The strange part: odds on tomorrow, from Parallel Decisions.
     questions = {"rain": f"Will it rain in {city}, UK at any point on {date_str} ({day.isoformat()})?"}
-    if workday:
+    if travel:
         questions["commute_disrupted"] = (f"{route}: will there be closures, strikes or significant delays on "
                                           f"{' or '.join(lines)} on the morning of {date_str}?")
     for w in profile["watching"]:
@@ -145,7 +149,8 @@ def gather(profile):
     facts["schedule"] = [{k: v for k, v in i.items() if v} for i in found]
     facts["todos"] = todos
     facts["weather_sources"] = r["weather"]
-    if workday:
+    facts["travelling"] = travel
+    if travel:
         facts["commute"] = profile["commute"]
         facts["commute_sources"] = r["commute"]
     facts["news"] = r["news"]
@@ -220,7 +225,7 @@ Rules:
 - Use ONLY the facts below. Never invent events. If the evidence is thin, say you "can't quite remember".
 - Turn the odds into gut-feel phrases with the number, e.g. "eighty percent chance the Northern line is a mess, leave at ten to eight".
 - Give concrete actions: what to bring, when to leave, whether to buy now or wait, what not to forget.
-- If is_workday is false, tomorrow is a day off: do not mention the commute.
+- If travelling is false, do not mention the commute. If travelling is true on a day off, talk about the journey to my plans (same trains), with its odds.
 - plans are my real plans (calendar or added by me). If plans and todos are both empty, say nothing's booked; never make plans up.
 - Say what time my first plan starts. If a plan's place is closed or shuts before the plan's time, call it a clash and say so.
 - todos are my open reminders: mention the top one or two in a few words.
@@ -240,9 +245,23 @@ FACTS (JSON):
 """
 
 
+def _for_prompt(facts, budget=15000):
+    """Facts trimmed to fit the answer engine's 20,000-character input limit (excerpts shortened first)."""
+    def trim(value, n):
+        if isinstance(value, list):
+            return [trim(v, n) for v in value]
+        if isinstance(value, dict):
+            return {k: (v[:n] if k == "excerpt" and isinstance(v, str) else trim(v, n)) for k, v in value.items()}
+        return value
+    for n in (600, 350, 200, 120):
+        text = json.dumps(trim(facts, n), ensure_ascii=False)
+        if len(text) <= budget:
+            return text
+    return text[:budget]
+
+
 def write_brief(profile, facts):
-    prompt = PERSONA.format(name=profile["name"], date=facts["date"],
-                            facts=json.dumps(facts, ensure_ascii=False)[:24000])
+    prompt = PERSONA.format(name=profile["name"], date=facts["date"], facts=_for_prompt(facts))
     return P.respond(prompt, effort="low").strip()
 
 
@@ -266,7 +285,7 @@ You may look things up on the live web if the facts don't cover it. Keep the sli
 
 def answer_question(profile, facts, brief, question):
     prompt = ASK.format(name=profile["name"], date=facts["date"], brief=brief,
-                        facts=json.dumps(facts, ensure_ascii=False)[:12000], question=question)
+                        facts=_for_prompt(facts, 12000), question=question)
     return P.respond(prompt, effort="low").strip()
 
 
