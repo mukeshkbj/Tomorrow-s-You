@@ -1,0 +1,8 @@
+flask>=3.0
+requests>=2.31
+python-dotenv>=1.0
+elevenlabs>=2.0
+veed>=0.1
+twilio>=9.0
+icalendar>=6.0
+recurring_ical_events>=3.0

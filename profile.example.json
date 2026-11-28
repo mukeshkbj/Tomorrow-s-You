@@ -1,0 +1,44 @@
+{
+  "name": "Alex",
+  "city": "London",
+  "home_area": "Shoreditch",
+  "commute": {
+    "description": "Tube from Old Street to King's Cross",
+    "lines": [
+      "Northern line"
+    ],
+    "leave_time": "08:15"
+  },
+  "watching": [
+    {
+      "item": "robot mop / robot vacuum and mop (e.g. Roborock, Eufy, Dreame) Black Friday deal",
+      "query": "robot vacuum mop",
+      "target_price_gbp": 300
+    }
+  ],
+  "workdays": [
+    "Mon",
+    "Tue",
+    "Wed",
+    "Thu",
+    "Fri"
+  ],
+  "topics": [
+    "AI agents",
+    "London tech startups"
+  ],
+  "links": [
+    {
+      "url": "https://www.argos.co.uk/product/4747833",
+      "note": "Black Friday robot mop deal"
+    }
+  ],
+  "favourite_places": [
+    {
+      "name": "PureGym Shoreditch, London",
+      "aliases": [
+        "gym"
+      ]
+    }
+  ]
+}

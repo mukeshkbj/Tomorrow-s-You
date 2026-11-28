@@ -1,0 +1,17 @@
+# Secrets and personal data
+.env
+.env.*
+!.env.example
+profile.json
+plans.json
+settings.json
+
+# Generated
+out/
+.venv/
+__pycache__/
+*.log
+*.mp3
+*.mp4
+com.tomorrowsyou.brief.plist
+templates/index_backup.html
